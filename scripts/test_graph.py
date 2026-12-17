@@ -47,3 +47,9 @@ dist = road_distance(G, start_edge["v"], poi_node)
 print("\n--- 3. snap_landmark & road_distance ---")
 print(f"Snapped landmark node: {poi_node}")
 print(f"Driving distance from start to landmark: {dist:.1f} meters")
+
+# 5. Quick check: non-turn guard & Dijkstra cache
+assert get_nth_turn(G, start_edge, action="straight") == [], "Non-turn guard failed!"
+dist_cached = road_distance(G, start_edge["v"], poi_node)
+assert dist_cached == dist, "Cache mismatch!"
+print("All edge-case & cache checks passed!")
