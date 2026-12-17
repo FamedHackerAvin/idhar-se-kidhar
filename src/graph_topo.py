@@ -55,15 +55,20 @@ def snap_landmark(G, lat: float, lng: float) -> int:
     return int(nearest_node)
 
 
-def road_distance(G, node_a: int, node_b: int) -> float:
-    """Returns true driving distance in meters using Dijkstra's algorithm."""
-    try:
+_DIST_CACHE: dict[tuple[int, int, int], float] = {}
 
-        dist = nx.shortest_path_length(G, node_a, node_b, weight="length")
-        return float(dist)
+def road_distance(G, node_a: int, node_b: int) -> float:
+    if node_a == node_b:
+        return 0.0
+    cache_key = (id(G), node_a, node_b)
+    if cache_key in _DIST_CACHE:
+        return _DIST_CACHE[cache_key]
+    try:
+        dist = float(nx.shortest_path_length(G, node_a, node_b, weight="length"))
     except nx.NetworkXNoPath:
-        # One-way streets or disconnected roads -> return infinity instead of crashing server
-        return float("inf")
+        dist = float("inf")
+    _DIST_CACHE[cache_key] = dist
+    return dist
 
 
 #  IMP FUNC : FOR DIRECTIONALLY AWARE START SNAP
@@ -79,23 +84,38 @@ def snap_start(G, lat: float, lng: float, heading: float) -> dict:
 
     # see both directions on this road segment: (u ->v) and (v ->u)
     candidates = []
-    if G.has_edge(u, v, key):
+    #the forward edge 
+    fwd_data = G[u][v][key]
+    if fwd_data.get("bearing") is not None:
         candidates.append({
             "u": int(u),
             "v": int(v),
             "key": int(key),
-            "bearing": float(G[u][v][key]["bearing"]),
-        })
-    if G.has_edge(v, u, 0):
-        candidates.append({
-            "u": int(v),
-            "v": int(u),
-            "key": 0,
-            "bearing": float(G[v][u][0]["bearing"]),
+            "bearing": float(fwd_data["bearing"]),
         })
 
-    # now just pick whichever direction is closest to the user's compass heading
-    best_edge = min(candidates, key=lambda edge: angle_btw(edge["bearing"], heading))
+    # ALL reverse edges (v -> u),
+    if G.has_edge(v, u):
+        for rev_key, rev_data in G[v][u].items():
+            if rev_data.get("bearing") is not None:
+                candidates.append({
+                    "u": int(v),
+                    "v": int(u),
+                    "key": int(rev_key),
+                    "bearing": float(rev_data["bearing"]),
+                })
+
+    # for safety in case if the nearest edge was a self-loop with no bearing
+    if not candidates:
+        return {
+            "u": int(u),
+            "v": int(v),
+            "key": int(key),
+            "bearing": float(heading),
+        }
+
+    # Pick whichever direction aligns closest to the user's compass heading
+    best_edge = min(candidates, key=lambda c: angle_btw(heading, c["bearing"]))
     return best_edge
 
 
@@ -107,30 +127,36 @@ def get_nth_turn(
     action: str,
     turn_count: int = 1,
     max_steps: int = 25, # safety limit in case to avoid infinte loops or like if soeone says to take left turn but road is straight fro 10 km like that.
+    max_dist_m: float = 1500.0,
 ) -> list[dict]:
     """
     Walks straight along the road from `start_edge` so basically you start from end of the start edge and counts real left/right turns.
     Returns candidates for `turn_count` as well as `turn_count - 1` and `turn_count + 1` in case the speaker slightly miscounted.
     """
-    target_dir = "left" if "left" in action.lower() else "right"
+    action_lower = action.lower()
+    if "left" in action_lower:
+        target_dir = "left"
+    elif "right" in action_lower:
+        target_dir = "right"
+    else:
+        return []
 
     prev_node = start_edge["u"]
     current_node = start_edge["v"]
     current_bearing = start_edge["bearing"]
     first_edge_len = G[prev_node][current_node][start_edge["key"]].get("length", 0.0)
-    distance_walked = float(first_edge_len) 
+    distance_walked = float(first_edge_len)
     # a bit inaccurate say if a person is in mid of road why add full len of road but :
     #  Human directions ("go 200 meters") are already rough estimates with ±50m–100m error,
     #  and city blocks are short also adding complex math for small gain not worth it here .
 
-    visited = {prev_node}
+    visited = {prev_node, current_node}
     turns_found = 0
     candidates = []
 
     for _ in range(max_steps):
-        if current_node in visited:
+        if distance_walked > max_dist_m:
             break
-        visited.add(current_node)
 
         # Look at every road leaving this intersection
         best_turn_edge = None
@@ -141,9 +167,13 @@ def get_nth_turn(
 
         for _, next_node, next_key, edge_data in G.out_edges(current_node, keys=True, data=True):
             if next_node == prev_node:
-                continue  
+                continue
 
-            next_bearing = float(edge_data.get("bearing", current_bearing))
+            raw_bearing = edge_data.get("bearing")
+            if raw_bearing is None:
+                continue
+
+            next_bearing = float(raw_bearing)
             turn_angle = get_turn_angle(current_bearing, next_bearing)
             direction = classify_turn(turn_angle)
 
@@ -157,7 +187,7 @@ def get_nth_turn(
                     best_turn_diff = abs(turn_angle - ideal_angle)
                     best_turn_edge = (next_node, next_key, next_bearing)
 
-            if abs(turn_angle) < 60 and abs(turn_angle) < best_straight_diff:
+            if direction == "straight" and abs(turn_angle) < best_straight_diff:
                 best_straight_diff = abs(turn_angle)
                 best_straight_edge = (next_node, next_key, next_bearing, float(edge_data.get("length", 0.0)))
 
@@ -166,7 +196,8 @@ def get_nth_turn(
             next_node, next_key, next_bearing = best_turn_edge
 
             if turn_count - 1 <= turns_found <= turn_count + 1:
-            # i have put a soft buffer of ±1 turn to account for human error in counting turns, so we return candidates for turn_count - 1, turn_count, and turn_count + 1
+            # i have put a soft buffer of ±1 turn to account for human error in counting turns,
+            #  so we return candidates for turn_count - 1, turn_count, and turn_count + 1
                 candidates.append({
                     "node": int(current_node),
                     "edge": {
@@ -186,9 +217,13 @@ def get_nth_turn(
 
         # forward to the next intersection along the straight road
         if best_straight_edge is None:
-            break  
+            break
 
         next_node, next_key, next_bearing, st_seg_len = best_straight_edge
+        if next_node in visited:
+            break  # roundabout / cycle guard
+
+        visited.add(next_node)
         prev_node = current_node
         current_node = next_node
         current_bearing = next_bearing
