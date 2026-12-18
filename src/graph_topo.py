@@ -241,8 +241,8 @@ def walk_straight(
     max_steps: int = 25,
 ) -> dict:
     """
-    Walks straight along the road from `start_edge` until closest to `distance_m`
-    meters (or the road ends / loops).
+    Walks straight along the road from `start_edge` until at least `distance_m`
+    meters have been covered (or the road ends / loops).
     """
     prev_node = start_edge["u"]
     current_node = start_edge["v"]
@@ -285,11 +285,6 @@ def walk_straight(
             break
 
         next_node, next_key, next_bearing, st_seg_len = best_straight_edge
-
-        # Stop here if taking the next segment overshoots worse than staying put
-        if abs(distance_m - (distance_walked + st_seg_len)) > abs(distance_m - distance_walked):
-            break
-
         if next_node in visited:
             break  # roundabout / cycle guard
 
