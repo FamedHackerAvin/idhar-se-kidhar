@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Idhar Se Kidhar — Spoken Direction Mapper</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    .heading-cone-wrap {
+      transition: transform 0.12s ease-out;
+      transform-origin: center center;
+    }
+    aside ::-webkit-scrollbar { width: 5px; }
+    aside ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .map-night .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(0.7);
+    }
+  </style>
+</head>
+<body class="m-0 p-0 h-screen w-screen overflow-hidden flex font-sans bg-slate-100 text-slate-800">
+
+  <!-- Left Collapsible Sidebar (Naver / KakaoMap Side Panel) -->
+  <aside id="sidebar" class="w-[345px] shrink-0 h-full bg-white border-r border-slate-200 shadow-xl flex flex-col z-20">
+
+    <!-- Brand Header (Fixed at top) -->
+    <div class="px-4 py-3.5 shrink-0 border-b border-slate-100 flex items-center justify-between bg-white">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-black text-sm shadow-sm">
+          IK
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-base font-extrabold text-slate-900 tracking-tight leading-none">Idhar Se Kidhar</h1>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">
+              Sector 22
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Hinglish Spoken Direction Engine</p>
+        </div>
+      </div>
+      <button id="collapseSidebarBtn" title="Collapse sidebar"
+        class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition">
+        ◀
+      </button>
+    </div>
+
+    <!-- Scrollable Controls & Results -->
+    <div class="p-4 flex-1 min-h-0 overflow-y-auto space-y-3.5">
+
+      <!-- Spoken Directions + Mic Button + Quick Presets -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Spoken Directions
+          </label>
+          <span id="micStatus" class="hidden text-[10px] font-bold text-red-500 animate-pulse">
+            ● Listening...
+          </span>
+        </div>
+
+        <div class="relative">
+          <textarea id="directions" rows="2"
+            class="w-full text-sm rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 pr-11 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition resize-none"
+            placeholder="Speak or type: Seedha jao, 2nd left lo...">Seedha jao, 2nd left lo</textarea>
+
+          <!-- Voice Input Mic Button -->
+          <button id="micBtn" type="button" title="Speak directions (Hinglish / English)"
+            class="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 hover:text-emerald-600 text-slate-500 flex items-center justify-center shadow-sm transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Quick Demo Presets -->
+        <div class="flex flex-wrap gap-1.5 mt-2">
+          <button type="button" data-dir="left" data-num="2" data-text="Seedha jao, 2nd left lo"
+            class="preset-chip px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 rounded-lg transition">
+            2nd Left
+          </button>
+          <button type="button" data-dir="right" data-num="1" data-text="Aage se pehla right le lo"
+            class="preset-chip px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 rounded-lg transition">
+            1st Right
+          </button>
+          <button type="button" data-dir="left" data-num="3" data-text="Teesri gali mein left mudna"
+            class="preset-chip px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 rounded-lg transition">
+            3rd Left
+          </button>
+        </div>
+      </div>
+
+      <!-- Start Coordinates + Live GPS Button -->
+      <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Start Point
+          </span>
+          <button id="gpsBtn" type="button"
+            class="text-[10px] font-semibold text-emerald-600 hover:text-emerald-700 hover:underline">
+            ⌖ Use My GPS
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="lat" type="number" step="0.0001" value="30.7333"
+            class="w-full text-xs font-mono rounded-lg border border-slate-200 bg-white px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+          <input id="lng" type="number" step="0.0001" value="76.7794"
+            class="w-full text-xs font-mono rounded-lg border border-slate-200 bg-white px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
+        </div>
+        <p class="text-[10px] text-slate-400 mt-1">Tip: Click anywhere on the map to reposition.</p>
+      </div>
+
+      <!-- Compass Heading with Live Radar Cone -->
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Compass Heading</span>
+          <span id="headingLabel" class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
+            0° (N)
+          </span>
+        </div>
+        <input id="heading" type="range" min="0" max="359" value="0"
+          class="w-full accent-emerald-500 cursor-pointer" />
+      </div>
+
+      <!-- Demo Turn Controls (until Bedrock NLP is wired) -->
+      <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Turn Dir (Demo)</label>
+          <select id="turnDir" class="w-full text-xs font-medium rounded-lg border border-slate-200 px-2 py-1.5 bg-white">
+            <option value="left">↰ Left</option>
+            <option value="right">↱ Right</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Turn # (Demo)</label>
+          <input id="turnNum" type="number" min="1" max="5" value="2"
+            class="w-full text-xs font-medium rounded-lg border border-slate-200 px-2 py-1.5 bg-white" />
+        </div>
+      </div>
+
+      <!-- Primary CTA -->
+      <button id="findBtn"
+        class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white text-sm font-bold py-2.5 rounded-xl shadow-md shadow-emerald-500/20 transition">
+        Find Route
+      </button>
+
+      <div id="statusMsg" class="text-xs text-slate-500 hidden"></div>
+
+      <!-- Japanese-Style Vertical Route Timeline -->
+      <div id="timelineCard" class="hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Best Route</span>
+          <span id="etaBadge" class="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md"></span>
+        </div>
+        <div id="timelineSteps" class="flex flex-col gap-0 text-xs"></div>
+      </div>
+
+      <!-- Integrated Collapsible AI Route Analysis (Closed by default) -->
+      <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
+        <button id="toggleAnalysisBtn"
+          class="w-full px-3 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-left transition">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-slate-800">AI Route Analysis</span>
+            <span id="analysisCount" class="hidden px-1.5 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-full">0</span>
+          </div>
+          <span id="analysisArrow" class="text-xs text-slate-400">▸</span>
+        </button>
+
+        <div id="analysisContent" class="hidden p-2.5 border-t border-slate-200 space-y-2">
+          <div id="analysisList" class="space-y-2 text-xs text-slate-500">
+            Run a search to inspect accepted and rejected candidate routes.
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Map Viewport -->
+  <main class="relative flex-1 h-full">
+    <!-- Floating Expand Button (Visible when sidebar is collapsed) -->
+    <button id="expandSidebarBtn" title="Open sidebar"
+      class="hidden absolute top-4 left-4 z-[1000] bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs px-3.5 py-2 rounded-xl shadow-lg border border-slate-200 transition">
+      ▶ Menu
+    </button>
+
+    <!-- Top-Right Map Style Switcher (OSM / Night) -->
+    <div class="absolute top-4 right-4 z-[1000] bg-white/95 backdrop-blur-sm p-1 rounded-xl shadow-lg border border-slate-200 flex gap-1 text-[11px] font-semibold">
+      <button data-style="osm" class="map-style-btn px-2.5 py-1 rounded-lg bg-slate-900 text-white transition">OSM</button>
+      <button data-style="dark" class="map-style-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition">Night</button>
+    </div>
+
+    <!-- Recenter Button (Bottom-Right above Zoom) -->
+    <button id="recenterBtn" title="Recenter on Start Point"
+      class="absolute bottom-24 right-2.5 z-[1000] w-8 h-8 bg-white hover:bg-slate-50 text-slate-700 rounded-lg shadow-md border border-slate-300 flex items-center justify-center text-sm font-bold transition">
+      ⌖
+    </button>
+
+    <div id="map" class="w-full h-full z-0"></div>
+  </main>
+
+  <script>
+    // 1. 100% Free OpenStreetMap Tiles (No API Key Required)
+    const osmAttr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL)';
+    const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: osmAttr,
+      maxZoom: 19
+    });
+
+    const mapEl = document.getElementById("map");
+    const map = L.map("map", { zoomControl: false, layers: [osmLayer] }).setView([30.7333, 76.7794], 16);
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+
+    // Map Style Switcher (OSM / Night)
+    document.querySelectorAll(".map-style-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.style;
+        mapEl.classList.toggle("map-night", key === "dark");
+
+        document.querySelectorAll(".map-style-btn").forEach((b) => {
+          b.className = "map-style-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition";
+        });
+        btn.className = "map-style-btn px-2.5 py-1 rounded-lg bg-slate-900 text-white transition";
+      });
+    });
+
+    const routeLayer = L.layerGroup().addTo(map);
+
+    // 2. Naver-Style Rotating Directional Cone Start Marker
+    function createHeadingIcon(deg) {
+      return L.divIcon({
+        className: "",
+        iconSize: [64, 64],
+        iconAnchor: [32, 32],
+        html: `
+          <div class="heading-cone-wrap" style="width:64px;height:64px;transform:rotate(${deg}deg);">
+            <svg viewBox="0 0 64 64" width="64" height="64">
+              <defs>
+                <radialGradient id="coneGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#10b981" stop-opacity="0.45"/>
+                  <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <path d="M32 32 L12 6 A32 32 0 0 1 52 6 Z" fill="url(#coneGrad)" />
+              <circle cx="32" cy="32" r="10" fill="#10b981" stroke="#ffffff" stroke-width="3"/>
+              <polygon points="32,25 36,35 32,33 28,35" fill="#ffffff"/>
+            </svg>
+          </div>
+        `,
+      });
+    }
+
+    let startMarker = L.marker([30.7333, 76.7794], { icon: createHeadingIcon(0), zIndexOffset: 500 })
+      .addTo(map)
+      .bindPopup("<b>Start Point</b>");
+
+    // Click map to reposition Start Point
+    map.on("click", (e) => {
+      const { lat, lng } = e.latlng;
+      document.getElementById("lat").value = lat.toFixed(6);
+      document.getElementById("lng").value = lng.toFixed(6);
+      startMarker.setLatLng([lat, lng]);
+    });
+
+    // Use Real Browser GPS Button
+    document.getElementById("gpsBtn").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser.");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          document.getElementById("lat").value = lat.toFixed(6);
+          document.getElementById("lng").value = lng.toFixed(6);
+          startMarker.setLatLng([lat, lng]);
+          map.setView([lat, lng], 16, { animate: true });
+        },
+        () => alert("Location permission denied. You can still click anywhere on the map to set Start Point.")
+      );
+    });
+
+    // Recenter button
+    document.getElementById("recenterBtn").addEventListener("click", () => {
+      const lat = parseFloat(document.getElementById("lat").value);
+      const lng = parseFloat(document.getElementById("lng").value);
+      map.setView([lat, lng], 16, { animate: true });
+    });
+
+    // 3. Browser Voice Input (Web Speech API — Hinglish/English)
+    const micBtn = document.getElementById("micBtn");
+    const micStatus = document.getElementById("micStatus");
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.lang = "en-IN";
+      recognition.interimResults = false;
+      let isListening = false;
+
+      micBtn.addEventListener("click", () => {
+        if (isListening) {
+          recognition.stop();
+        } else {
+          recognition.start();
+        }
+      });
+
+      recognition.onstart = () => {
+        isListening = true;
+        micStatus.classList.remove("hidden");
+        micBtn.classList.add("bg-red-50", "border-red-400", "text-red-600");
+      };
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById("directions").value = transcript;
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        micStatus.classList.add("hidden");
+        micBtn.classList.remove("bg-red-50", "border-red-400", "text-red-600");
+      };
+
+      recognition.onerror = () => {
+        isListening = false;
+        micStatus.classList.add("hidden");
+        micBtn.classList.remove("bg-red-50", "border-red-400", "text-red-600");
+      };
+    } else {
+      micBtn.title = "Voice input requires Chrome or Edge";
+      micBtn.classList.add("opacity-40", "cursor-not-allowed");
+    }
+
+    // 4. Compass Heading Live Update
+    const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    document.getElementById("heading").addEventListener("input", (e) => {
+      const deg = Number(e.target.value);
+      document.getElementById("headingLabel").textContent = `${deg}° (${dirs[Math.round(deg / 45) % 8]})`;
+      startMarker.setIcon(createHeadingIcon(deg));
+    });
+
+    // 5. Preset Chips
+    document.querySelectorAll(".preset-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.getElementById("directions").value = chip.dataset.text;
+        document.getElementById("turnDir").value = chip.dataset.dir;
+        document.getElementById("turnNum").value = chip.dataset.num;
+      });
+    });
+
+    // 6. Sidebar Collapse / Expand
+    const sidebar = document.getElementById("sidebar");
+    const expandBtn = document.getElementById("expandSidebarBtn");
+
+    document.getElementById("collapseSidebarBtn").addEventListener("click", () => {
+      sidebar.classList.add("hidden");
+      expandBtn.classList.remove("hidden");
+      setTimeout(() => map.invalidateSize(), 50);
+    });
+
+    expandBtn.addEventListener("click", () => {
+      sidebar.classList.remove("hidden");
+      expandBtn.classList.add("hidden");
+      setTimeout(() => map.invalidateSize(), 50);
+    });
+
+    // 7. AI Analysis Accordion (Only expands when deliberately clicked)
+    const analysisContent = document.getElementById("analysisContent");
+    const analysisArrow = document.getElementById("analysisArrow");
+
+    document.getElementById("toggleAnalysisBtn").addEventListener("click", () => {
+      const isHidden = analysisContent.classList.toggle("hidden");
+      analysisArrow.textContent = isHidden ? "▸" : "▾";
+    });
+
+    // 8. Call FastAPI /api/route
+    document.getElementById("findBtn").addEventListener("click", async () => {
+      const statusEl = document.getElementById("statusMsg");
+      const countBadge = document.getElementById("analysisCount");
+      const timelineCard = document.getElementById("timelineCard");
+
+      statusEl.classList.remove("hidden");
+      statusEl.textContent = "Computing candidate routes...";
+
+      const payload = {
+        directions: document.getElementById("directions").value,
+        lat: parseFloat(document.getElementById("lat").value),
+        lng: parseFloat(document.getElementById("lng").value),
+        heading: parseFloat(document.getElementById("heading").value),
+        turn_dir: document.getElementById("turnDir").value,
+        turn_num: parseInt(document.getElementById("turnNum").value, 10),
+      };
+
+      startMarker.setLatLng([payload.lat, payload.lng]);
+      routeLayer.clearLayers();
+
+      try {
+        const res = await fetch("/api/route", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+
+        if (data.status !== "ok" || !data.routes.length) {
+          statusEl.textContent = data.message || "No routes found.";
+          countBadge.classList.add("hidden");
+          timelineCard.classList.add("hidden");
+          return;
+        }
+
+        statusEl.classList.add("hidden");
+        countBadge.textContent = data.routes.length;
+        countBadge.classList.remove("hidden");
+
+        const analysisList = document.getElementById("analysisList");
+        analysisList.innerHTML = "";
+        const bounds = L.latLngBounds([[payload.lat, payload.lng]]);
+
+        // Draw routes: rejected dashed first, winning KakaoMap-style cased line on top
+        [...data.routes].reverse().forEach((r) => {
+          if (r.accepted) {
+            L.polyline(r.path_coords, { color: "#1d4ed8", weight: 9, opacity: 0.9, lineCap: "round" }).addTo(routeLayer);
+            const core = L.polyline(r.path_coords, { color: "#3b82f6", weight: 5, opacity: 1, lineCap: "round" }).addTo(routeLayer);
+            bounds.extend(core.getBounds());
+          } else {
+            const alt = L.polyline(r.path_coords, {
+              color: "#94a3b8", weight: 3.5, opacity: 0.7, dashArray: "6, 8", lineCap: "round"
+            }).addTo(routeLayer);
+            bounds.extend(alt.getBounds());
+          }
+
+          const pinIcon = L.divIcon({
+            className: "",
+            iconSize: [26, 26],
+            iconAnchor: [13, 13],
+            html: r.accepted
+              ? `<div style="width:26px;height:26px;border-radius:9999px;background:#ef4444;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:800;">★</div>`
+              : `<div style="width:18px;height:18px;border-radius:9999px;background:#f97316;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>`,
+          });
+
+          L.marker([r.lat, r.lng], { icon: pinIcon })
+            .addTo(routeLayer)
+            .bindPopup(`<b>${r.label}</b><br>Score: ${Math.round(r.score * 100)}%<br>Distance: ${r.distance_m}m`);
+        });
+
+        // Populate Japanese-Style Vertical Timeline for the Winning Route
+        const best = data.routes[0];
+        const walkMins = Math.max(1, Math.round(best.distance_m / 80));
+        document.getElementById("etaBadge").textContent = `${best.distance_m}m · ~${walkMins} min`;
+        document.getElementById("timelineSteps").innerHTML = `
+          <div class="flex gap-2.5">
+            <div class="flex flex-col items-center">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 mt-1"></span>
+              <span class="w-0.5 flex-1 bg-slate-200 my-0.5"></span>
+            </div>
+            <div class="pb-2.5">
+              <div class="font-bold text-slate-800">Start</div>
+              <div class="text-[11px] text-slate-400">Heading ${payload.heading}° (${dirs[Math.round(payload.heading / 45) % 8]})</div>
+            </div>
+          </div>
+          <div class="flex gap-2.5">
+            <div class="flex flex-col items-center">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-500 mt-1"></span>
+              <span class="w-0.5 flex-1 bg-slate-200 my-0.5"></span>
+            </div>
+            <div class="pb-2.5">
+              <div class="font-bold text-slate-800">${best.label}</div>
+              <div class="text-[11px] text-slate-500">Matched after ${best.distance_m}m</div>
+            </div>
+          </div>
+          <div class="flex gap-2.5">
+            <div class="flex flex-col items-center">
+              <span class="w-2.5 h-2.5 rounded-full bg-red-500 mt-1"></span>
+            </div>
+            <div>
+              <div class="font-bold text-slate-800">Predicted Destination</div>
+              <div class="text-[11px] text-slate-400">Confidence: ${Math.round(best.score * 100)}%</div>
+            </div>
+          </div>
+        `;
+        timelineCard.classList.remove("hidden");
+
+        // Populate AI Analysis Cards (Remains closed until user clicks it)
+        data.routes.forEach((r) => {
+          const card = document.createElement("div");
+          card.className = `p-2.5 rounded-lg border cursor-pointer transition ${
+            r.accepted
+              ? "bg-blue-50/70 border-blue-200 hover:bg-blue-50"
+              : "bg-slate-50 border-slate-200 hover:bg-slate-100"
+          }`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-slate-800">${r.label}</span>
+              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                r.accepted ? "bg-blue-600 text-white" : "bg-orange-100 text-orange-700"
+              }">${r.accepted ? "ACCEPTED" : "REJECTED"} · ${Math.round(r.score * 100)}%</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mb-1.5">
+              <div class="h-full ${r.accepted ? "bg-blue-600" : "bg-orange-400"}" style="width:${Math.round(r.score * 100)}%"></div>
+            </div>
+            <div class="text-[11px] text-slate-500 mb-0.5">Distance: <b>${r.distance_m}m</b></div>
+            <p class="text-[11px] text-slate-600 leading-snug">${r.reason}</p>
+          `;
+          card.addEventListener("click", () => map.setView([r.lat, r.lng], 17, { animate: true }));
+          analysisList.appendChild(card);
+        });
+
+        map.fitBounds(bounds, { padding: [60, 60] });
+      } catch (err) {
+        statusEl.textContent = "Error connecting to FastAPI server.";
+        console.error(err);
+      }
+    });
+  </script>
+</body>
+</html>
