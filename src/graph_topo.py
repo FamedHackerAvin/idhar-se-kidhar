@@ -239,10 +239,10 @@ def walk_straight(
     start_edge: dict,
     distance_m: float,
     max_steps: int = 25,
-) -> dict:
+) -> list[dict]:
     """
-    Walks straight along the road from `start_edge` until at least `distance_m`
-    meters have been covered (or the road ends / loops).
+    Walks straight along the road from `start_edge` and returns candidate
+    intersections within a human-error buffer around `distance_m`.
     """
     prev_node = start_edge["u"]
     current_node = start_edge["v"]
@@ -253,8 +253,37 @@ def walk_straight(
     distance_walked = float(first_edge_len)
     visited = {prev_node, current_node}
 
+    buffer_m = max(100.0, 0.25 * distance_m)
+    min_dist = distance_m - buffer_m
+    max_dist = distance_m + buffer_m
+
+    candidates = []
+    closest_state = None
+    closest_err = float("inf")
+
     for _ in range(max_steps):
-        if distance_walked >= distance_m:
+        state = {
+            "node": int(current_node),
+            "edge": {
+                "u": int(prev_node),
+                "v": int(current_node),
+                "key": int(current_key),
+                "bearing": float(current_bearing),
+            },
+            "bearing": float(current_bearing),
+            "distance_m": round(distance_walked, 1),
+        }
+
+        # Track the single closest node as a fallback (in case a huge block jumps over the buffer)
+        err = abs(distance_m - distance_walked)
+        if err < closest_err:
+            closest_err = err
+            closest_state = state
+
+        if min_dist <= distance_walked <= max_dist:
+            candidates.append(state)
+
+        if distance_walked > max_dist:
             break
 
         best_straight_edge = None
@@ -295,17 +324,11 @@ def walk_straight(
         current_bearing = next_bearing
         distance_walked += st_seg_len
 
-    return {
-        "node": int(current_node),
-        "edge": {
-            "u": int(prev_node),
-            "v": int(current_node),
-            "key": int(current_key),
-            "bearing": float(current_bearing),
-        },
-        "bearing": float(current_bearing),
-        "distance_m": round(distance_walked, 1),
-    }
+    # If no intersection fell inside the buffer, return the single closest one
+    if not candidates and closest_state is not None:
+        candidates.append(closest_state)
+
+    return candidates
 
 
 
