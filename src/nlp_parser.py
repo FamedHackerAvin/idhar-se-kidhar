@@ -93,7 +93,7 @@ def parse_directions_from_text(transcript:str) -> list[DirectionStep]:
 
     raw_steps = None
 
-    for block in reponse["output"]["messages"]["content"]:
+    for block in reponse["output"]["message"]["content"]:
         if "toolUse" in block and block["toolUse"]["name"] == "save_directions":
             raw_steps = block["toolUse"]["input"]["steps"]
             break
