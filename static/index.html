@@ -255,16 +255,19 @@
       });
     }
 
-    let startMarker = L.marker([30.7333, 76.7794], { icon: createHeadingIcon(0), zIndexOffset: 500 })
+    let startMarker = L.marker([30.7333, 76.7794], {
+      icon: createHeadingIcon(0),
+      zIndexOffset: 500,
+      draggable: true,
+    })
       .addTo(map)
-      .bindPopup("<b>Start Point</b>");
+      .bindPopup("<b>Start Point</b><br>Drag me to move");
 
-    // Click map to reposition Start Point
-    map.on("click", (e) => {
-      const { lat, lng } = e.latlng;
+    // Only update Start Point when the user intentionally drags the green arrow
+    startMarker.on("dragend", (e) => {
+      const { lat, lng } = e.target.getLatLng();
       document.getElementById("lat").value = lat.toFixed(6);
       document.getElementById("lng").value = lng.toFixed(6);
-      startMarker.setLatLng([lat, lng]);
     });
 
     // Use Real Browser GPS Button
