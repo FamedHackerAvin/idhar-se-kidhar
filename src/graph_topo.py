@@ -232,7 +232,80 @@ def get_nth_turn(
     return candidates
 
 
+# IMP FUNC : TO WALK STRAIGHT :
 
+def walk_straight(
+    G,
+    start_edge: dict,
+    distance_m: float,
+    max_steps: int = 25,
+) -> dict:
+    """
+    Walks straight along the road from `start_edge` until at least `distance_m`
+    meters have been covered (or the road ends / loops).
+    """
+    prev_node = start_edge["u"]
+    current_node = start_edge["v"]
+    current_key = start_edge["key"]
+    current_bearing = start_edge["bearing"]
+
+    first_edge_len = G[prev_node][current_node][current_key].get("length", 0.0)
+    distance_walked = float(first_edge_len)
+    visited = {prev_node, current_node}
+
+    for _ in range(max_steps):
+        if distance_walked >= distance_m:
+            break
+
+        best_straight_edge = None
+        best_straight_diff = 999.0
+
+        for _, next_node, next_key, edge_data in G.out_edges(current_node, keys=True, data=True):
+            if next_node == prev_node:
+                continue
+
+            raw_bearing = edge_data.get("bearing")
+            if raw_bearing is None:
+                continue
+
+            next_bearing = float(raw_bearing)
+            turn_angle = get_turn_angle(current_bearing, next_bearing)
+            direction = classify_turn(turn_angle)
+
+            if direction == "straight" and abs(turn_angle) < best_straight_diff:
+                best_straight_diff = abs(turn_angle)
+                best_straight_edge = (
+                    next_node,
+                    next_key,
+                    next_bearing,
+                    float(edge_data.get("length", 0.0)),
+                )
+
+        if best_straight_edge is None:
+            break
+
+        next_node, next_key, next_bearing, st_seg_len = best_straight_edge
+        if next_node in visited:
+            break  # roundabout or cycle protection here
+
+        visited.add(next_node)
+        prev_node = current_node
+        current_node = next_node
+        current_key = next_key
+        current_bearing = next_bearing
+        distance_walked += st_seg_len
+
+    return {
+        "node": int(current_node),
+        "edge": {
+            "u": int(prev_node),
+            "v": int(current_node),
+            "key": int(current_key),
+            "bearing": float(current_bearing),
+        },
+        "bearing": float(current_bearing),
+        "distance_m": round(distance_walked, 1),
+    }
 
 
 
