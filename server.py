@@ -4,20 +4,21 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import osmnx as ox
-from src.transcriber import transcribe
 
 import src.graph_topo as gt
 from src.schema import POI
 from src.nlp_parser import parse_directions_from_text
 from src.route_solver import solve_route
+from src.transcriber import transcribe
 
 app = FastAPI(title="Idhar Se Kidhar")
 
 # Serve static/index.html
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# Simple in-memory graph cache keyed by rounded (lat, lng)
+# In-memory caches keyed by rounded (lat, lng)
 _graph_cache = {}
+_places_cache = {}
 
 
 def get_graph(lat: float, lng: float, dist: int = 1500):
@@ -30,10 +31,15 @@ def get_graph(lat: float, lng: float, dist: int = 1500):
 
 
 def find_places_osm(lat: float, lng: float, query: str, radius: int = 1000) -> list[POI]:
-    """Simple OSMnx landmark lookup by name substring."""
+    """Cached OSMnx landmark lookup by name substring."""
     try:
-        tags = {"name": True}
-        gdf = ox.features_from_point((lat, lng), tags=tags, dist=radius)
+        key = (round(lat, 2), round(lng, 2), radius)
+        if key not in _places_cache:
+            _places_cache[key] = ox.features_from_point(
+                (lat, lng), tags={"name": True}, dist=radius
+            )
+
+        gdf = _places_cache[key]
         if gdf.empty or "name" not in gdf.columns:
             return []
 

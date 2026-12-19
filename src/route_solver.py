@@ -1,8 +1,9 @@
 FIX_PENALTY = 10
-BEAM_WIDTH = 2
-TOP_N = 5
-BACKUP_TURN_PENALTY = 1  # Set the constant values later
+DISTANCE_PENALTY_SCALE = 0.1
+ANGLE_PENALTY_SCALE = 0.2
+BEAM_WIDTH = 3
 
+import networkx as nx
 import src.graph_topo as gt
 from dataclasses import dataclass, field
 from src.schema import RouteSolution, POI, DirectionStep, LatLng
@@ -22,22 +23,20 @@ class BeamState:
 def turn_count_penalty(expected_count, actual_count) -> float:
     if expected_count is None or actual_count is None:
         return 0.0
-    else:
-        return abs(expected_count - actual_count) * FIX_PENALTY
+    return abs(expected_count - actual_count) * FIX_PENALTY
 
 
 def distance_penalty(actual, expected) -> float:
     if expected is None or actual is None:
         return 0.0
-    else:
-        return abs(expected - actual) * FIX_PENALTY
+    return abs(expected - actual) * DISTANCE_PENALTY_SCALE
 
 
 def turn_angle_penalty(turn_angle, target_dir) -> float:
     ideal = 90.0 if target_dir == "right" else -90.0
     if target_dir == "straight":
-        ideal = 0
-    return abs(ideal - turn_angle) * FIX_PENALTY
+        ideal = 0.0
+    return abs(ideal - turn_angle) * ANGLE_PENALTY_SCALE
 
 
 def _expand_step(
@@ -174,17 +173,35 @@ def _expand_step(
     return res or states
 
 
+def _expand_road_nodes(G, waypoints: list[int]) -> list[int]:
+    """Expands key waypoints into full road-following node sequences."""
+    if len(waypoints) <= 1:
+        return waypoints
+
+    full_path = [waypoints[0]]
+    for n1, n2 in zip(waypoints, waypoints[1:]):
+        if n1 == n2:
+            continue
+        try:
+            segment = nx.shortest_path(G, n1, n2, weight="length")
+            full_path.extend(segment[1:])
+        except nx.NetworkXNoPath:
+            full_path.append(n2)
+    return full_path
+
+
 def _to_solution(G, start_lat, start_lng, state):
+    road_nodes = _expand_road_nodes(G, state.waypoints)
     return RouteSolution(
         road_distance_m=int(round(state.road_distance_m)),
         score=state.score,
         verified_waypoints=[LatLng(lat=start_lat, lng=start_lng)]
         + [
             LatLng(
-                lat=gt.get_node_coords(G=G, node_id=waypoint)[0],
-                lng=gt.get_node_coords(G=G, node_id=waypoint)[1],
+                lat=gt.get_node_coords(G=G, node_id=node_id)[0],
+                lng=gt.get_node_coords(G=G, node_id=node_id)[1],
             )
-            for waypoint in state.waypoints
+            for node_id in road_nodes
         ],
     )
 
@@ -192,7 +209,12 @@ def _to_solution(G, start_lat, start_lng, state):
 def solve_route(G, lat, lng, heading, steps, find_places_fn) -> list[RouteSolution]:
     start_state = gt.snap_start(G, lat, lng, heading)
     states = [
-        BeamState(edge=start_state, node=start_state["v"], bearing=start_state["bearing"])
+        BeamState(
+            edge=start_state,
+            node=start_state["v"],
+            bearing=start_state["bearing"],
+            waypoints=[start_state["v"]],
+        )
     ]
     for step in steps:
         new_states = _expand_step(G, states, step, find_places_fn)
