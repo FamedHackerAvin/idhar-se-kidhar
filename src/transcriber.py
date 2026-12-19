@@ -1,5 +1,5 @@
+import os
 import boto3
-import time
 import osmnx as ox
 from botocore.exceptions import ClientError
 from itertools import chain
@@ -26,49 +26,55 @@ anchor_tags = {
 }
 
 
-def transcribe(lat: float, log: float, dist: int = 2000):
-    AWS_REGION = "ap-south-1"
-    LANGUAGE_CODE = (
-        "en-IN"  # If IdentifyLanguage is False and IdentifyMultipleLanguages is False
-    )
+def transcribe(
+    audio_bytes: bytes,
+    lat: float,
+    lng: float,
+    language_code: str = "en-IN",
+    dist: int = 2000,
+) -> dict:
+    aws_region = os.getenv("AWS_REGION", "us-east-1")
+    base_lang = language_code.split("-")[0]  # "en-IN" -> "en", "hi-IN" -> "hi"
 
-    job_name = "transcribe_job" + str(time.time())
+    client = boto3.client("transcribe", region_name=aws_region)
+    landmarks = gen_custom_vocab(lat, lng, dist)[:100]  # AWS inline limit is 100 phrases
 
-    session = boto3.Session(profile_name="default", region_name=AWS_REGION)
-    client = session.client("transcribe")
-    landmarks = gen_custom_vocab(lat, log, dist)[:100]
+    kwargs = {
+        "Media": {"MediaBytes": audio_bytes},
+        "Language": base_lang,
+    }
+    if landmarks:
+        kwargs["VocabularySettings"] = [
+            {
+                "Language": base_lang,
+                "Phrases": [{"Text": phrase} for phrase in landmarks],
+            }
+        ]
+
     try:
-        with open("audio.wav", "rb") as audio:
-            audio_bytes = audio.read()
-        response = client.transcribe_audio(
-            Media={"MediaBytes": audio_bytes},
-            Language="en",
-            VocabularySettings=[
-                {"Language": "en", "Text": [{"Phrase": i} for i in landmarks]}
-            ],
+        response = client.transcribe_audio(**kwargs)
+        transcript = response["TranscriptResponse"]["Results"]["Transcript"]
+        detected_lang = response["TranscriptResponse"]["Metadata"].get(
+            "LanguageCode", base_lang
         )
-        transcript = response[
-            "TranscriptResponse"
-        ][
-            "Results"
-        ][
-            "Transcript"
-        ]  # TranscriptResponse dict: {"TranscriptResponse": {"Results": {"Transcript": "Hello world.", "Items": [...]},        "Metadata": {"LanguageCode": "en", "MediaFormat": "wav"},}}
         return {
-            job_name: transcript,
-            "Lang": response["TranscriptResponse"]["Metadata"]["LanguageCode"],
+            "transcript": transcript,
+            "lang": detected_lang,
         }
     except ClientError as e:
-        print(f"Transcription failed:{e.response['Error']['Code']}")
+        raise RuntimeError(f"Transcription failed: {e.response['Error']['Message']}")
 
 
-def gen_custom_vocab(lat, log, dist, anchor_tags=anchor_tags):
-    nearby_features = ox.features_from_point((lat, log), tags=anchor_tags, dist=dist)
-    if "name" not in nearby_features.columns:
+def gen_custom_vocab(lat: float, lng: float, dist: int = 2000, anchor_tags=anchor_tags):
+    try:
+        nearby_features = ox.features_from_point((lat, lng), tags=anchor_tags, dist=dist)
+        if nearby_features.empty or "name" not in nearby_features.columns:
+            return []
+        raw_names = nearby_features["name"].dropna().astype(str)
+        words = chain.from_iterable(name.lower().split() for name in raw_names)
+        landmarks = sorted(
+            {w for w in words if not w.isdigit() and len(w) > 2 and w not in ENGLISH_WORDS}
+        )
+        return landmarks
+    except Exception:
         return []
-    raw_names = nearby_features["name"].dropna().astype(str)
-    words = chain.from_iterable(name.lower().split() for name in raw_names)
-    landmarks = sorted(
-        {w for w in words if not w.isdigit() and len(w) > 2 and w not in ENGLISH_WORDS}
-    )
-    return landmarks

@@ -125,11 +125,9 @@ async def transcribe_audio(
     lat: float = Form(30.7333),
     lng: float = Form(76.7794),
 ):
-    # Plug in your teammate's fixed transcriber function here once S3/streaming is ready
     audio_bytes = await audio.read()
-    return {
-        "status": "ok",
-        "lang": lang,
-        "bytes_received": len(audio_bytes),
-        "transcript": "",
-    }
+    try:
+        result = transcribe(audio_bytes, lat=lat, lng=lng, language_code=lang)
+        return {"status": "ok", **result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

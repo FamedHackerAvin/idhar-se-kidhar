@@ -2,6 +2,7 @@ FIX_PENALTY = 10
 BEAM_WIDTH = 2
 TOP_N = 5
 BACKUP_TURN_PENALTY = 1  # Set the constant values later
+
 import src.graph_topo as gt
 from dataclasses import dataclass, field
 from src.schema import RouteSolution, POI, DirectionStep, LatLng
@@ -25,7 +26,6 @@ def turn_count_penalty(expected_count, actual_count) -> float:
         return abs(expected_count - actual_count) * FIX_PENALTY
 
 
-# road distance is already in graph_topo
 def distance_penalty(actual, expected) -> float:
     if expected is None or actual is None:
         return 0.0
@@ -177,6 +177,7 @@ def _expand_step(
 def _to_solution(G, start_lat, start_lng, state):
     return RouteSolution(
         road_distance_m=int(round(state.road_distance_m)),
+        score=state.score,
         verified_waypoints=[LatLng(lat=start_lat, lng=start_lng)]
         + [
             LatLng(
@@ -187,13 +188,16 @@ def _to_solution(G, start_lat, start_lng, state):
         ],
     )
 
-def solve_route(G, lat, lng, heading, steps, find_places_fn)->list[RouteSolution]:
-    start_state=gt.snap_start(G, lat, lng, heading)
-    states=[BeamState(edge=start_state,node=start_state['v'],bearing=start_state["bearing"])]
+
+def solve_route(G, lat, lng, heading, steps, find_places_fn) -> list[RouteSolution]:
+    start_state = gt.snap_start(G, lat, lng, heading)
+    states = [
+        BeamState(edge=start_state, node=start_state["v"], bearing=start_state["bearing"])
+    ]
     for step in steps:
-        new_states=_expand_step(G,states,step,find_places_fn)
-        new_states.sort(key=lambda x:x.score)
-        states=new_states[:BEAM_WIDTH]
-    states.sort(key=lambda x:x.score)
-    
-    return [_to_solution(G,lat,lng,s) for s in states]
+        new_states = _expand_step(G, states, step, find_places_fn)
+        new_states.sort(key=lambda x: x.score)
+        states = new_states[:BEAM_WIDTH]
+    states.sort(key=lambda x: x.score)
+
+    return [_to_solution(G, lat, lng, s) for s in states]
