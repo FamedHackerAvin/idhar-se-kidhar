@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import osmnx as ox
+from src.transcriber import transcribe
 
 import src.graph_topo as gt
 from src.schema import POI
