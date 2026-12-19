@@ -1,74 +1,135 @@
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+import os
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-import networkx as nx
-from src.graph_topo import load_graph, snap_start, get_nth_turn
+import osmnx as ox
 
-app = FastAPI(title="Idhar Se Kidhar API")
+import src.graph_topo as gt
+from src.schema import POI
+from src.nlp_parser import parse_directions_from_text
+from src.route_solver import solve_route
 
-# Load the pickled Sector 22 graph once at server startup
-G = load_graph("data/demo_graph.pkl")
+app = FastAPI(title="Idhar Se Kidhar")
+
+# Serve static/index.html
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# Simple in-memory graph cache keyed by rounded (lat, lng)
+_graph_cache = {}
+
+
+def get_graph(lat: float, lng: float, dist: int = 1500):
+    key = (round(lat, 2), round(lng, 2))
+    if key not in _graph_cache:
+        G = ox.graph_from_point((lat, lng), dist=dist, network_type="walk")
+        G = ox.bearing.add_edge_bearings(G)
+        _graph_cache[key] = G
+    return _graph_cache[key]
+
+
+def find_places_osm(lat: float, lng: float, query: str, radius: int = 1000) -> list[POI]:
+    """Simple OSMnx landmark lookup by name substring."""
+    try:
+        tags = {"name": True}
+        gdf = ox.features_from_point((lat, lng), tags=tags, dist=radius)
+        if gdf.empty or "name" not in gdf.columns:
+            return []
+
+        q = query.strip().lower()
+        matches = gdf[gdf["name"].fillna("").str.lower().str.contains(q, regex=False)]
+
+        pois = []
+        for _, row in matches.head(5).iterrows():
+            geom = row.geometry
+            pt = geom if geom.geom_type == "Point" else geom.centroid
+            pois.append(POI(name=str(row["name"]), lat=float(pt.y), lng=float(pt.x)))
+        return pois
+    except Exception:
+        return []
 
 
 class RouteRequest(BaseModel):
-    directions: str
     lat: float
     lng: float
-    heading: float
-    turn_dir: str = "left"
-    turn_num: int = 2
+    heading: float = 0.0
+    directions: str
 
-
-@app.post("/api/route")
-def find_route(req: RouteRequest):
-    # TODO: Replace this block with Pankaj's Bedrock parser + Avin's Beam Search once ready
-    start_edge = snap_start(G, req.lat, req.lng, req.heading)
-    candidates = get_nth_turn(G, start_edge, action=req.turn_dir, turn_count=req.turn_num)
-
-    if not candidates:
-        return {"status": "empty", "message": "No matching turns found from this location/heading.", "routes": []}
-
-    start_node = start_edge["v"]
-    routes = []
-
-    for i, cand in enumerate(candidates):
-        cand_node = cand["node"]
-        turn_idx = cand.get("turn_number", i + 1)
-        is_exact = turn_idx == req.turn_num
-
-        # Trace actual road-following coordinates using Dijkstra
-        try:
-            path_nodes = nx.shortest_path(G, start_node, cand_node, weight="length")
-            path_coords = [[req.lat, req.lng]] + [[G.nodes[n]["y"], G.nodes[n]["x"]] for n in path_nodes]
-        except nx.NetworkXNoPath:
-            path_coords = [[req.lat, req.lng], [G.nodes[cand_node]["y"], G.nodes[cand_node]["x"]]]
-
-        routes.append({
-            "id": i + 1,
-            "node": cand_node,
-            "lat": G.nodes[cand_node]["y"],
-            "lng": G.nodes[cand_node]["x"],
-            "distance_m": cand["distance_m"],
-            "score": 0.94 if is_exact else round(0.64 - 0.05 * i, 2),
-            "accepted": is_exact,
-            "label": f"Turn #{turn_idx} ({req.turn_dir.title()})",
-            "reason": (
-                "Highest beam score: matches requested turn count and road bearing."
-                if is_exact
-                else f"Rejected: ±1 human-error buffer candidate (Turn #{turn_idx} vs requested #{req.turn_num})."
-            ),
-            "path_coords": path_coords,
-        })
-
-    # Put the highest-scoring (accepted) route first
-    routes.sort(key=lambda r: r["score"], reverse=True)
-    return {"status": "ok", "routes": routes}
-
-
-# Serve static/index.html at the root URL
-app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
 def serve_home():
     return FileResponse("static/index.html")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/api/route")
+def compute_route(req: RouteRequest):
+    if not req.directions.strip():
+        raise HTTPException(status_code=400, detail="Directions text is empty.")
+
+    try:
+        steps = parse_directions_from_text(req.directions)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"NLP parser failed: {e}")
+
+    try:
+        G = get_graph(req.lat, req.lng)
+        solutions = solve_route(G, req.lat, req.lng, req.heading, steps, find_places_osm)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Route solver failed: {e}")
+
+    if not solutions:
+        return {
+            "status": "empty",
+            "message": "No matching routes found.",
+            "parsed_steps": [s.model_dump() for s in steps],
+            "routes": [],
+        }
+
+    routes = []
+    for idx, sol in enumerate(solutions):
+        confidence = round(max(0.1, 1.0 / (1.0 + sol.score / 100.0)), 2)
+        path_coords = [[pt.lat, pt.lng] for pt in sol.verified_waypoints]
+        end_pt = sol.verified_waypoints[-1]
+
+        routes.append({
+            "label": "Best Matched Route" if idx == 0 else f"Candidate #{idx + 1}",
+            "accepted": idx == 0,
+            "score": confidence,
+            "distance_m": sol.road_distance_m,
+            "lat": end_pt.lat,
+            "lng": end_pt.lng,
+            "path_coords": path_coords,
+            "reason": (
+                f"Lowest beam penalty ({sol.score:.1f}) across {len(steps)} parsed steps."
+                if idx == 0
+                else f"Rejected: higher beam penalty ({sol.score:.1f}) than top candidate."
+            ),
+        })
+
+    return {
+        "status": "ok",
+        "parsed_steps": [s.model_dump() for s in steps],
+        "routes": routes,
+    }
+
+
+@app.post("/api/transcribe")
+async def transcribe_audio(
+    audio: UploadFile = File(...),
+    lang: str = Form("en-IN"),
+    lat: float = Form(30.7333),
+    lng: float = Form(76.7794),
+):
+    # Plug in your teammate's fixed transcriber function here once S3/streaming is ready
+    audio_bytes = await audio.read()
+    return {
+        "status": "ok",
+        "lang": lang,
+        "bytes_received": len(audio_bytes),
+        "transcript": "",
+    }

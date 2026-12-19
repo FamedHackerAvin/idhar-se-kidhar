@@ -116,6 +116,27 @@ def snap_start(G, lat: float, lng: float, heading: float) -> dict:
 
     # Pick whichever direction aligns closest to the user's compass heading
     best_edge = min(candidates, key=lambda c: angle_btw(heading, c["bearing"]))
+
+    # in case  if the snapped edge is more than 45° off from the user's heading,
+    # so we have check all outgoing roads from both endpoints (u and v) and pick the best match.
+    if angle_btw(best_edge["bearing"], heading) > 45.0:
+        best_diff = angle_btw(best_edge["bearing"], heading)
+
+        for node in (best_edge["u"], best_edge["v"]):
+            for u, v, key, data in G.out_edges(node, keys=True, data=True):
+                raw_bearing = data.get("bearing")
+                if raw_bearing is None:
+                    continue
+                diff = angle_btw(float(raw_bearing), heading)
+                if diff < best_diff:
+                    best_diff = diff
+                    best_edge = {
+                        "u": int(u),
+                        "v": int(v),
+                        "key": int(key),
+                        "bearing": float(raw_bearing),
+                    }
+
     return best_edge
 
 

@@ -5,10 +5,9 @@ from .schema import DirectionStep
 REGION = os.getenv("AWS_REGION", "us-east-1")
 MODEL_ID = os.getenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
 
-
 client = boto3.client("bedrock-runtime", region_name=REGION)
 
-# this system prompt here tells the LLM how to output the result as required by the beam search, from the text given by the transcriber
+# Tells the LLM how to output the result as required by the beam search
 SYSTEM_PROMPT = """
 You convert spoken Hindi/Hinglish/English road directions into ordered steps.
 Rules:
@@ -18,11 +17,11 @@ Rules:
 - turn_count: positive integer for counted turns/roundabouts (e.g. "pehle chowk" -> 1, "doosri gali" -> 2). Omit if not counted; never output 0.
 - relation: position relative to the landmark — before ("pehle"), at ("par"/"pe"/"se"), after ("baad"/"aage"), opposite ("saamne"). Omit if no landmark.
 - search_query: the landmark mentioned. Omit if the step has no landmark.
+- Always transliterate or translate search_query into English/Roman script (e.g. "शिव मंदिर" -> "Shiv Mandir"), even if the input is in Devanagari.
 - distance_m: distance in meters only if explicitly spoken. Omit otherwise.
 - is_visual_hint: true if the landmark is an informal visual cue not on Google Maps (e.g. "peela gate", "bada ped"), otherwise false.
 """
 
-#This is the format of json file. 
 TOOL_CONFIG = {
     "tools": [
         {
@@ -81,27 +80,27 @@ TOOL_CONFIG = {
 }
 
 
-def parse_directions_from_text(transcript:str) -> list[DirectionStep]:
-
-    reponse = client.converse(
-        modelId = MODEL_ID,
-        system = [{"text" : SYSTEM_PROMPT}],
-        messages = [{"role":"user", "content":[{"text": transcript}]}],
-        inferenceConfig = {"temperature" :0.0},
-        toolConfig = TOOL_CONFIG
+def parse_directions_from_text(transcript: str) -> list[DirectionStep]:
+    response = client.converse(
+        modelId=MODEL_ID,
+        system=[{"text": SYSTEM_PROMPT}],
+        messages=[{"role": "user", "content": [{"text": transcript}]}],
+        inferenceConfig={"temperature": 0.0},
+        toolConfig=TOOL_CONFIG,
     )
 
     raw_steps = None
 
-    for block in reponse["output"]["message"]["content"]:
+    for block in response["output"]["message"]["content"]:
         if "toolUse" in block and block["toolUse"]["name"] == "save_directions":
             raw_steps = block["toolUse"]["input"]["steps"]
             break
 
-    if raw_steps == None:
-        raise ValueError("Bedrock didn't returned structured steps")
+    if raw_steps is None:
+        raise ValueError("Bedrock didn't return structured steps")
 
     return [DirectionStep(**item) for item in raw_steps]
+
 
 if __name__ == "__main__":
     sample_text = (
