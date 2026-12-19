@@ -15,8 +15,8 @@ class DirectionStep(BaseModel):
     is_visual_hint: bool = False
 
 class LatLng(BaseModel):
-    lat: float
-    lng: float
+    lat: float = Field (ge=-90,le=90)
+    lng: float = Field (ge=-180,le=180)
 
 
 class POI(BaseModel):
@@ -28,6 +28,7 @@ class POI(BaseModel):
 class RouteSolution(BaseModel):
     verified_waypoints: list[LatLng] = Field(default_factory=list)
     road_distance_m: int = Field(ge=0)
+    score:float=0.0
 
 
 class RouteRender(BaseModel):
