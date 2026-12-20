@@ -1,4 +1,5 @@
 import os
+from typing import Literal
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,15 +17,15 @@ app = FastAPI(title="Idhar Se Kidhar")
 # Serve static/index.html
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# In-memory caches keyed by rounded (lat, lng)
+# In-memory caches keyed by rounded (lat, lng, mode/radius)
 _graph_cache = {}
 _places_cache = {}
 
 
-def get_graph(lat: float, lng: float, dist: int = 1500):
-    key = (round(lat, 2), round(lng, 2))
+def get_graph(lat: float, lng: float, mode: str = "drive", dist: int = 1500):
+    key = (round(lat, 2), round(lng, 2), mode)
     if key not in _graph_cache:
-        G = ox.graph_from_point((lat, lng), dist=dist, network_type="walk")
+        G = ox.graph_from_point((lat, lng), dist=dist, network_type=mode)
         G = ox.bearing.add_edge_bearings(G)
         _graph_cache[key] = G
     return _graph_cache[key]
@@ -61,6 +62,7 @@ class RouteRequest(BaseModel):
     lng: float
     heading: float = 0.0
     directions: str
+    mode: Literal["drive", "walk"] = "drive"
 
 
 @app.get("/")
@@ -84,7 +86,7 @@ def compute_route(req: RouteRequest):
         raise HTTPException(status_code=500, detail=f"NLP parser failed: {e}")
 
     try:
-        G = get_graph(req.lat, req.lng)
+        G = get_graph(req.lat, req.lng, mode=req.mode)
         solutions = solve_route(G, req.lat, req.lng, req.heading, steps, find_places_osm)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Route solver failed: {e}")
@@ -99,6 +101,8 @@ def compute_route(req: RouteRequest):
 
     routes = []
     for idx, sol in enumerate(solutions):
+        if not sol.verified_waypoints:
+            continue
         confidence = round(max(0.1, 1.0 / (1.0 + sol.score / 100.0)), 2)
         path_coords = [[pt.lat, pt.lng] for pt in sol.verified_waypoints]
         end_pt = sol.verified_waypoints[-1]

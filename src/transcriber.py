@@ -1,80 +1,46 @@
 import os
+import time
+import uuid
+import urllib.request
+import json
 import boto3
-import osmnx as ox
-from botocore.exceptions import ClientError
-from itertools import chain
-from wordfreq import top_n_list
 
-ENGLISH_WORDS = set(top_n_list("en", 5000))
-anchor_tags = {
-    "amenity": [
-        "school",
-        "college",
-        "university",
-        "place_of_worship",
-        "hospital",
-        "marketplace",
-        "bus_station",
-    ],
-    "tourism": ["attraction", "museum", "monument", "zoo"],
-    "historic": ["monument", "memorial", "fort", "palace"],
-    "leisure": ["park", "stadium"],
-    "railway": ["station", "subway_entrance"],
-    "shop": ["mall"],
-    "place": ["square"],
-    "highway": ["bus_stop", "traffic_signals"],
-}
+AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
+S3_BUCKET = os.getenv("TRANSCRIBE_S3_BUCKET", "")
 
 
-def transcribe(
-    audio_bytes: bytes,
-    lat: float,
-    lng: float,
-    language_code: str = "en-IN",
-    dist: int = 2000,
-) -> dict:
-    aws_region = os.getenv("AWS_REGION", "us-east-1")
-    base_lang = language_code.split("-")[0]  # "en-IN" -> "en", "hi-IN" -> "hi"
+def transcribe(audio_bytes: bytes, media_format: str = "webm", language_code: str = "en-IN") -> str:
+    if not S3_BUCKET:
+        raise ValueError("Set TRANSCRIBE_S3_BUCKET in your environment for AWS Transcribe.")
 
-    client = boto3.client("transcribe", region_name=aws_region)
-    landmarks = gen_custom_vocab(lat, lng, dist)[:100]  # AWS inline limit is 100 phrases
+    job_name = f"idhar-se-kidhar-{uuid.uuid4().hex[:10]}"
+    s3_key = f"audio/{job_name}.{media_format}"
 
-    kwargs = {
-        "Media": {"MediaBytes": audio_bytes},
-        "Language": base_lang,
-    }
-    if landmarks:
-        kwargs["VocabularySettings"] = [
-            {
-                "Language": base_lang,
-                "Phrases": [{"Text": phrase} for phrase in landmarks],
-            }
-        ]
+    s3 = boto3.client("s3", region_name=AWS_REGION)
+    transcribe_client = boto3.client("transcribe", region_name=AWS_REGION)
+
+    s3.put_object(Bucket=S3_BUCKET, Key=s3_key, Body=audio_bytes)
+    media_uri = f"s3://{S3_BUCKET}/{s3_key}"
 
     try:
-        response = client.transcribe_audio(**kwargs)
-        transcript = response["TranscriptResponse"]["Results"]["Transcript"]
-        detected_lang = response["TranscriptResponse"]["Metadata"].get(
-            "LanguageCode", base_lang
+        transcribe_client.start_transcription_job(
+            TranscriptionJobName=job_name,
+            Media={"MediaFileUri": media_uri},
+            MediaFormat=media_format,
+            LanguageCode=language_code,
         )
-        return {
-            "transcript": transcript,
-            "lang": detected_lang,
-        }
-    except ClientError as e:
-        raise RuntimeError(f"Transcription failed: {e.response['Error']['Message']}")
 
-
-def gen_custom_vocab(lat: float, lng: float, dist: int = 2000, anchor_tags=anchor_tags):
-    try:
-        nearby_features = ox.features_from_point((lat, lng), tags=anchor_tags, dist=dist)
-        if nearby_features.empty or "name" not in nearby_features.columns:
-            return []
-        raw_names = nearby_features["name"].dropna().astype(str)
-        words = chain.from_iterable(name.lower().split() for name in raw_names)
-        landmarks = sorted(
-            {w for w in words if not w.isdigit() and len(w) > 2 and w not in ENGLISH_WORDS}
-        )
-        return landmarks
-    except Exception:
-        return []
+        while True:
+            status = transcribe_client.get_transcription_job(TranscriptionJobName=job_name)
+            job = status["TranscriptionJob"]
+            state = job["TranscriptionJobStatus"]
+            if state == "COMPLETED":
+                transcript_url = job["Transcript"]["TranscriptFileUri"]
+                with urllib.request.urlopen(transcript_url) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                return data["results"]["transcripts"][0]["transcript"]
+            if state == "FAILED":
+                raise RuntimeError(f"Transcribe job failed: {job.get('FailureReason')}")
+            time.sleep(1.5)
+    finally:
+        s3.delete_object(Bucket=S3_BUCKET, Key=s3_key)

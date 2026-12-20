@@ -113,6 +113,17 @@
           class="w-full accent-emerald-500 cursor-pointer" />
       </div>
 
+      <!-- Travel Mode Toggle (Drive / Walk) -->
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Travel Mode</span>
+        <div class="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
+          <button type="button" data-mode="drive"
+            class="mode-btn px-2.5 py-1 rounded-md bg-emerald-500 text-white transition">Drive</button>
+          <button type="button" data-mode="walk"
+            class="mode-btn px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-700 transition">Walk</button>
+        </div>
+      </div>
+
       <!-- Primary CTA -->
       <button id="findBtn"
         class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white text-sm font-bold py-2.5 rounded-xl shadow-md shadow-emerald-500/20 transition">
@@ -251,7 +262,7 @@
     latInput.addEventListener("change", syncMarkerFromInputs);
     lngInput.addEventListener("change", syncMarkerFromInputs);
 
-    // Use Real Browser GPS (Original working implementation — no artificial timeout)
+    // Use Real Browser GPS
     const gpsBtn = document.getElementById("gpsBtn");
     gpsBtn.addEventListener("click", () => {
       if (!navigator.geolocation) {
@@ -276,15 +287,18 @@
       );
     });
 
-    // Recenter button
+    // Recenter button (with NaN guard)
     document.getElementById("recenterBtn").addEventListener("click", () => {
       const lat = parseFloat(latInput.value);
       const lng = parseFloat(lngInput.value);
-      map.setView([lat, lng], 16, { animate: true });
+      if (!isNaN(lat) && !isNaN(lng)) {
+        map.setView([lat, lng], 16, { animate: true });
+      }
     });
 
-    // 3. Language Toggle (en-IN / hi-IN) + Browser Voice Input
+    // 3. Language Toggle (en-IN / hi-IN) + Travel Mode Toggle (drive / walk) + Voice Input
     let selectedLang = "en-IN";
+    let selectedMode = "drive";
     const micBtn = document.getElementById("micBtn");
     const micStatus = document.getElementById("micStatus");
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -299,6 +313,16 @@
           b.className = "lang-btn px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-700 transition";
         });
         btn.className = "lang-btn px-2 py-0.5 rounded-md bg-emerald-500 text-white transition";
+      });
+    });
+
+    document.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedMode = btn.dataset.mode;
+        document.querySelectorAll(".mode-btn").forEach((b) => {
+          b.className = "mode-btn px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-700 transition";
+        });
+        btn.className = "mode-btn px-2.5 py-1 rounded-md bg-emerald-500 text-white transition";
       });
     });
 
@@ -400,11 +424,19 @@
         return;
       }
 
+      const lat = parseFloat(latInput.value);
+      const lng = parseFloat(lngInput.value);
+      if (isNaN(lat) || isNaN(lng)) {
+        showStatus("Please enter valid numeric latitude and longitude.", true);
+        return;
+      }
+
       const payload = {
         directions,
-        lat: parseFloat(latInput.value),
-        lng: parseFloat(lngInput.value),
+        lat,
+        lng,
         heading: parseFloat(document.getElementById("heading").value),
+        mode: selectedMode,
       };
 
       startMarker.setLatLng([payload.lat, payload.lng]);
@@ -471,8 +503,9 @@
 
         // Populate Japanese-Style Vertical Timeline
         const best = data.routes.find((r) => r.accepted) || data.routes[0];
-        const walkMins = Math.max(1, Math.round(best.distance_m / 80));
-        document.getElementById("etaBadge").textContent = `${best.distance_m}m · ~${walkMins} min`;
+        const speedMPerMin = payload.mode === "drive" ? 400 : 80;
+        const etaMins = Math.max(1, Math.round(best.distance_m / speedMPerMin));
+        document.getElementById("etaBadge").textContent = `${best.distance_m}m · ~${etaMins} min`;
 
         let timelineHtml = `
           <div class="flex gap-2.5">
@@ -481,7 +514,7 @@
               <span class="w-0.5 flex-1 bg-slate-200 my-0.5"></span>
             </div>
             <div class="pb-2.5">
-              <div class="font-bold text-slate-800">Start</div>
+              <div class="font-bold text-slate-800">Start (${payload.mode === "drive" ? "Drive" : "Walk"})</div>
               <div class="text-[11px] text-slate-400">Heading ${payload.heading}° (${dirs[Math.round(payload.heading / 45) % 8]})</div>
             </div>
           </div>

@@ -1,11 +1,14 @@
+import json
 import os
 import boto3
+from google import genai
+from google.genai import types
 from .schema import DirectionStep
 
+PROVIDER = os.getenv("LLM_PROVIDER", "bedrock").lower()
 REGION = os.getenv("AWS_REGION", "us-east-1")
-MODEL_ID = os.getenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
-
-client = boto3.client("bedrock-runtime", region_name=REGION)
+BEDROCK_MODEL_ID = os.getenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
+GEMINI_MODEL_ID = os.getenv("GEMINI_MODEL_ID", "gemini-2.5-flash")
 
 # Tells the LLM how to output the result as required by the beam search
 SYSTEM_PROMPT = """
@@ -79,10 +82,65 @@ TOOL_CONFIG = {
     "toolChoice": {"tool": {"name": "save_directions"}},
 }
 
+RESPONSE_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "steps": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "step": {"type": "integer"},
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "straight",
+                            "turn_left",
+                            "turn_right",
+                            "u_turn",
+                            "arrive",
+                        ],
+                    },
+                    "turn_count": {"type": "integer"},
+                    "search_query": {"type": "string"},
+                    "distance_m": {"type": "integer"},
+                    "relation": {
+                        "type": "string",
+                        "enum": ["before", "at", "after", "opposite"],
+                    },
+                    "is_visual_hint": {"type": "boolean"},
+                },
+                "required": ["step", "action", "is_visual_hint"],
+            },
+        }
+    },
+    "required": ["steps"],
+}
 
-def parse_directions_from_text(transcript: str) -> list[DirectionStep]:
+
+def _parse_with_gemini(transcript: str) -> list[DirectionStep]:
+    client = genai.Client()
+    response = client.models.generate_content(
+        model=GEMINI_MODEL_ID,
+        contents=transcript,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0.0,
+            response_mime_type="application/json",
+            response_json_schema=RESPONSE_JSON_SCHEMA,
+        ),
+    )
+    payload = json.loads(response.text)
+    raw_steps = payload.get("steps")
+    if not raw_steps:
+        raise ValueError("Gemini didn't return structured steps")
+    return [DirectionStep(**item) for item in raw_steps]
+
+
+def _parse_with_bedrock(transcript: str) -> list[DirectionStep]:
+    client = boto3.client("bedrock-runtime", region_name=REGION)
     response = client.converse(
-        modelId=MODEL_ID,
+        modelId=BEDROCK_MODEL_ID,
         system=[{"text": SYSTEM_PROMPT}],
         messages=[{"role": "user", "content": [{"text": transcript}]}],
         inferenceConfig={"temperature": 0.0},
@@ -90,7 +148,6 @@ def parse_directions_from_text(transcript: str) -> list[DirectionStep]:
     )
 
     raw_steps = None
-
     for block in response["output"]["message"]["content"]:
         if "toolUse" in block and block["toolUse"]["name"] == "save_directions":
             raw_steps = block["toolUse"]["input"]["steps"]
@@ -100,6 +157,12 @@ def parse_directions_from_text(transcript: str) -> list[DirectionStep]:
         raise ValueError("Bedrock didn't return structured steps")
 
     return [DirectionStep(**item) for item in raw_steps]
+
+
+def parse_directions_from_text(transcript: str) -> list[DirectionStep]:
+    if PROVIDER == "gemini":
+        return _parse_with_gemini(transcript)
+    return _parse_with_bedrock(transcript)
 
 
 if __name__ == "__main__":
