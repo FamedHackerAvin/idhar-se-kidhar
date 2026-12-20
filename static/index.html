@@ -23,23 +23,18 @@
 </head>
 <body class="m-0 p-0 h-screen w-screen overflow-hidden flex font-sans bg-slate-100 text-slate-800">
 
-  <!-- Left Collapsible Sidebar (Naver / KakaoMap Side Panel) -->
+  <!-- Left Collapsible Sidebar -->
   <aside id="sidebar" class="w-[345px] shrink-0 h-full bg-white border-r border-slate-200 shadow-xl flex flex-col z-20">
 
-    <!-- Brand Header (Fixed at top) -->
+    <!-- Brand Header -->
     <div class="px-4 py-3.5 shrink-0 border-b border-slate-100 flex items-center justify-between bg-white">
       <div class="flex items-center gap-2.5">
         <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-black text-sm shadow-sm">
           IK
         </div>
         <div>
-          <div class="flex items-center gap-1.5">
-            <h1 class="text-base font-extrabold text-slate-900 tracking-tight leading-none">Idhar Se Kidhar</h1>
-            <span class="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">
-              Sector 22
-            </span>
-          </div>
-          <p class="text-[11px] text-slate-400 mt-0.5">Hinglish Spoken Direction Engine</p>
+          <h1 class="text-base font-extrabold text-slate-900 tracking-tight leading-none">Idhar Se Kidhar</h1>
+          <p class="text-[11px] text-slate-400 mt-0.5">English &amp; Hindi Spoken Route Finder</p>
         </div>
       </div>
       <button id="collapseSidebarBtn" title="Collapse sidebar"
@@ -51,46 +46,37 @@
     <!-- Scrollable Controls & Results -->
     <div class="p-4 flex-1 min-h-0 overflow-y-auto space-y-3.5">
 
-      <!-- Spoken Directions + Mic Button + Quick Presets -->
+      <!-- Spoken Directions + Language Toggle + Mic Button -->
       <div>
         <div class="flex items-center justify-between mb-1.5">
-          <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Spoken Directions
-          </label>
-          <span id="micStatus" class="hidden text-[10px] font-bold text-red-500 animate-pulse">
-            ● Listening...
-          </span>
+          <div class="flex items-center gap-2">
+            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Spoken Directions
+            </label>
+            <span id="micStatus" class="hidden text-[10px] font-bold text-red-500 animate-pulse">
+              ● Listening...
+            </span>
+          </div>
+          <div class="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
+            <button type="button" data-lang="en-IN"
+              class="lang-btn px-2 py-0.5 rounded-md bg-emerald-500 text-white transition">EN</button>
+            <button type="button" data-lang="hi-IN"
+              class="lang-btn px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-700 transition">हिंदी</button>
+          </div>
         </div>
 
         <div class="relative">
-          <textarea id="directions" rows="2"
+          <textarea id="directions" rows="3"
             class="w-full text-sm rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 pr-11 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition resize-none"
-            placeholder="Speak or type: Seedha jao, 2nd left lo...">Seedha jao, 2nd left lo</textarea>
+            placeholder="Speak or type: Seedha jao, 2nd left lo..."></textarea>
 
-          <!-- Voice Input Mic Button -->
-          <button id="micBtn" type="button" title="Speak directions (Hinglish / English)"
+          <button id="micBtn" type="button" title="Speak directions"
             class="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 hover:text-emerald-600 text-slate-500 flex items-center justify-center shadow-sm transition">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" x2="12" y1="19" y2="22"/>
             </svg>
-          </button>
-        </div>
-
-        <!-- Quick Demo Presets -->
-        <div class="flex flex-wrap gap-1.5 mt-2">
-          <button type="button" data-dir="left" data-num="2" data-text="Seedha jao, 2nd left lo"
-            class="preset-chip px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 rounded-lg transition">
-            2nd Left
-          </button>
-          <button type="button" data-dir="right" data-num="1" data-text="Aage se pehla right le lo"
-            class="preset-chip px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 rounded-lg transition">
-            1st Right
-          </button>
-          <button type="button" data-dir="left" data-num="3" data-text="Teesri gali mein left mudna"
-            class="preset-chip px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 rounded-lg transition">
-            3rd Left
           </button>
         </div>
       </div>
@@ -112,7 +98,7 @@
           <input id="lng" type="number" step="0.0001" value="76.7794"
             class="w-full text-xs font-mono rounded-lg border border-slate-200 bg-white px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
         </div>
-        <p class="text-[10px] text-slate-400 mt-1">Tip: Click anywhere on the map to reposition.</p>
+        <p class="text-[10px] text-slate-400 mt-1">Tip: Drag the green radar pin on the map to reposition.</p>
       </div>
 
       <!-- Compass Heading with Live Radar Cone -->
@@ -127,31 +113,16 @@
           class="w-full accent-emerald-500 cursor-pointer" />
       </div>
 
-      <!-- Demo Turn Controls (until Bedrock NLP is wired) -->
-      <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-        <div>
-          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Turn Dir (Demo)</label>
-          <select id="turnDir" class="w-full text-xs font-medium rounded-lg border border-slate-200 px-2 py-1.5 bg-white">
-            <option value="left">↰ Left</option>
-            <option value="right">↱ Right</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Turn # (Demo)</label>
-          <input id="turnNum" type="number" min="1" max="5" value="2"
-            class="w-full text-xs font-medium rounded-lg border border-slate-200 px-2 py-1.5 bg-white" />
-        </div>
-      </div>
-
       <!-- Primary CTA -->
       <button id="findBtn"
         class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white text-sm font-bold py-2.5 rounded-xl shadow-md shadow-emerald-500/20 transition">
         Find Route
       </button>
 
-      <div id="statusMsg" class="text-xs text-slate-500 hidden"></div>
+      <!-- Status / Error Box -->
+      <div id="statusMsg" class="hidden p-2.5 rounded-xl text-xs font-medium break-words"></div>
 
-      <!-- Japanese-Style Vertical Route Timeline -->
+      <!-- Japanese-Style Vertical Route Timeline (Hidden until computed) -->
       <div id="timelineCard" class="hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
         <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Best Route</span>
@@ -160,21 +131,19 @@
         <div id="timelineSteps" class="flex flex-col gap-0 text-xs"></div>
       </div>
 
-      <!-- Integrated Collapsible AI Route Analysis (Closed by default) -->
-      <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
+      <!-- Integrated Collapsible AI Route Analysis (Hidden until computed) -->
+      <div id="analysisWrapper" class="hidden border border-slate-200 rounded-xl overflow-hidden bg-white">
         <button id="toggleAnalysisBtn"
           class="w-full px-3 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-left transition">
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold text-slate-800">AI Route Analysis</span>
-            <span id="analysisCount" class="hidden px-1.5 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-full">0</span>
+            <span id="analysisCount" class="px-1.5 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-full">0</span>
           </div>
           <span id="analysisArrow" class="text-xs text-slate-400">▸</span>
         </button>
 
         <div id="analysisContent" class="hidden p-2.5 border-t border-slate-200 space-y-2">
-          <div id="analysisList" class="space-y-2 text-xs text-slate-500">
-            Run a search to inspect accepted and rejected candidate routes.
-          </div>
+          <div id="analysisList" class="space-y-2 text-xs text-slate-500"></div>
         </div>
       </div>
 
@@ -183,7 +152,7 @@
 
   <!-- Map Viewport -->
   <main class="relative flex-1 h-full">
-    <!-- Floating Expand Button (Visible when sidebar is collapsed) -->
+    <!-- Floating Expand Button -->
     <button id="expandSidebarBtn" title="Open sidebar"
       class="hidden absolute top-4 left-4 z-[1000] bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs px-3.5 py-2 rounded-xl shadow-lg border border-slate-200 transition">
       ▶ Menu
@@ -195,7 +164,7 @@
       <button data-style="dark" class="map-style-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-100 transition">Night</button>
     </div>
 
-    <!-- Recenter Button (Bottom-Right above Zoom) -->
+    <!-- Recenter Button -->
     <button id="recenterBtn" title="Recenter on Start Point"
       class="absolute bottom-24 right-2.5 z-[1000] w-8 h-8 bg-white hover:bg-slate-50 text-slate-700 rounded-lg shadow-md border border-slate-300 flex items-center justify-center text-sm font-bold transition">
       ⌖
@@ -205,7 +174,7 @@
   </main>
 
   <script>
-    // 1. 100% Free OpenStreetMap Tiles (No API Key Required)
+    // 1. Free OpenStreetMap Tiles (No API Key Required)
     const osmAttr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors (ODbL)';
     const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: osmAttr,
@@ -216,7 +185,6 @@
     const map = L.map("map", { zoomControl: false, layers: [osmLayer] }).setView([30.7333, 76.7794], 16);
     L.control.zoom({ position: "bottomright" }).addTo(map);
 
-    // Map Style Switcher (OSM / Night)
     document.querySelectorAll(".map-style-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.style;
@@ -255,6 +223,9 @@
       });
     }
 
+    const latInput = document.getElementById("lat");
+    const lngInput = document.getElementById("lng");
+
     let startMarker = L.marker([30.7333, 76.7794], {
       icon: createHeadingIcon(0),
       zIndexOffset: 500,
@@ -263,47 +234,77 @@
       .addTo(map)
       .bindPopup("<b>Start Point</b><br>Drag me to move");
 
-    // Only update Start Point when the user intentionally drags the green arrow
     startMarker.on("dragend", (e) => {
       const { lat, lng } = e.target.getLatLng();
-      document.getElementById("lat").value = lat.toFixed(6);
-      document.getElementById("lng").value = lng.toFixed(6);
+      latInput.value = lat.toFixed(6);
+      lngInput.value = lng.toFixed(6);
     });
 
-    // Use Real Browser GPS Button
-    document.getElementById("gpsBtn").addEventListener("click", () => {
+    function syncMarkerFromInputs() {
+      const lat = parseFloat(latInput.value);
+      const lng = parseFloat(lngInput.value);
+      if (!isNaN(lat) && !isNaN(lng)) {
+        startMarker.setLatLng([lat, lng]);
+        map.panTo([lat, lng]);
+      }
+    }
+    latInput.addEventListener("change", syncMarkerFromInputs);
+    lngInput.addEventListener("change", syncMarkerFromInputs);
+
+    // Use Real Browser GPS (Original working implementation — no artificial timeout)
+    const gpsBtn = document.getElementById("gpsBtn");
+    gpsBtn.addEventListener("click", () => {
       if (!navigator.geolocation) {
         alert("Geolocation is not supported by your browser.");
         return;
       }
+      gpsBtn.textContent = "Locating...";
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const lat = pos.coords.latitude;
           const lng = pos.coords.longitude;
-          document.getElementById("lat").value = lat.toFixed(6);
-          document.getElementById("lng").value = lng.toFixed(6);
+          latInput.value = lat.toFixed(6);
+          lngInput.value = lng.toFixed(6);
           startMarker.setLatLng([lat, lng]);
           map.setView([lat, lng], 16, { animate: true });
+          gpsBtn.textContent = "⌖ Use My GPS";
         },
-        () => alert("Location permission denied. You can still click anywhere on the map to set Start Point.")
+        (err) => {
+          gpsBtn.textContent = "⌖ Use My GPS";
+          alert(`Location unavailable (${err.message}). You can drag the green pin on the map to set Start Point.`);
+        }
       );
     });
 
     // Recenter button
     document.getElementById("recenterBtn").addEventListener("click", () => {
-      const lat = parseFloat(document.getElementById("lat").value);
-      const lng = parseFloat(document.getElementById("lng").value);
+      const lat = parseFloat(latInput.value);
+      const lng = parseFloat(lngInput.value);
       map.setView([lat, lng], 16, { animate: true });
     });
 
-    // 3. Browser Voice Input (Web Speech API — Hinglish/English)
+    // 3. Language Toggle (en-IN / hi-IN) + Browser Voice Input
+    let selectedLang = "en-IN";
     const micBtn = document.getElementById("micBtn");
     const micStatus = document.getElementById("micStatus");
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedLang = btn.dataset.lang;
+        if (recognition) recognition.lang = selectedLang;
+
+        document.querySelectorAll(".lang-btn").forEach((b) => {
+          b.className = "lang-btn px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-700 transition";
+        });
+        btn.className = "lang-btn px-2 py-0.5 rounded-md bg-emerald-500 text-white transition";
+      });
+    });
 
     if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.lang = "en-IN";
+      recognition = new SpeechRecognition();
+      recognition.lang = selectedLang;
       recognition.interimResults = false;
       let isListening = false;
 
@@ -311,6 +312,7 @@
         if (isListening) {
           recognition.stop();
         } else {
+          recognition.lang = selectedLang;
           recognition.start();
         }
       });
@@ -322,8 +324,7 @@
       };
 
       recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        document.getElementById("directions").value = transcript;
+        document.getElementById("directions").value = event.results[0][0].transcript;
       };
 
       recognition.onend = () => {
@@ -350,16 +351,7 @@
       startMarker.setIcon(createHeadingIcon(deg));
     });
 
-    // 5. Preset Chips
-    document.querySelectorAll(".preset-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        document.getElementById("directions").value = chip.dataset.text;
-        document.getElementById("turnDir").value = chip.dataset.dir;
-        document.getElementById("turnNum").value = chip.dataset.num;
-      });
-    });
-
-    // 6. Sidebar Collapse / Expand
+    // 5. Sidebar Collapse / Expand
     const sidebar = document.getElementById("sidebar");
     const expandBtn = document.getElementById("expandSidebarBtn");
 
@@ -375,7 +367,7 @@
       setTimeout(() => map.invalidateSize(), 50);
     });
 
-    // 7. AI Analysis Accordion (Only expands when deliberately clicked)
+    // 6. AI Analysis Accordion
     const analysisContent = document.getElementById("analysisContent");
     const analysisArrow = document.getElementById("analysisArrow");
 
@@ -384,26 +376,44 @@
       analysisArrow.textContent = isHidden ? "▸" : "▾";
     });
 
-    // 8. Call FastAPI /api/route
+    // 7. Call FastAPI /api/route
+    const statusEl = document.getElementById("statusMsg");
+    function showStatus(msg, isError = false) {
+      statusEl.textContent = msg;
+      statusEl.className = `p-2.5 rounded-xl text-xs font-medium break-words ${
+        isError
+          ? "bg-red-50 text-red-700 border border-red-200"
+          : "bg-blue-50 text-blue-700 border border-blue-200"
+      }`;
+      statusEl.classList.remove("hidden");
+    }
+
     document.getElementById("findBtn").addEventListener("click", async () => {
-      const statusEl = document.getElementById("statusMsg");
+      const findBtn = document.getElementById("findBtn");
       const countBadge = document.getElementById("analysisCount");
       const timelineCard = document.getElementById("timelineCard");
+      const analysisWrapper = document.getElementById("analysisWrapper");
 
-      statusEl.classList.remove("hidden");
-      statusEl.textContent = "Computing candidate routes...";
+      const directions = document.getElementById("directions").value.trim();
+      if (!directions) {
+        showStatus("Please speak or type directions first.", true);
+        return;
+      }
 
       const payload = {
-        directions: document.getElementById("directions").value,
-        lat: parseFloat(document.getElementById("lat").value),
-        lng: parseFloat(document.getElementById("lng").value),
+        directions,
+        lat: parseFloat(latInput.value),
+        lng: parseFloat(lngInput.value),
         heading: parseFloat(document.getElementById("heading").value),
-        turn_dir: document.getElementById("turnDir").value,
-        turn_num: parseInt(document.getElementById("turnNum").value, 10),
       };
 
       startMarker.setLatLng([payload.lat, payload.lng]);
       routeLayer.clearLayers();
+      timelineCard.classList.add("hidden");
+      analysisWrapper.classList.add("hidden");
+      findBtn.disabled = true;
+      findBtn.textContent = "Solving...";
+      showStatus("Parsing directions with Bedrock & running Beam Search...");
 
       try {
         const res = await fetch("/api/route", {
@@ -413,16 +423,18 @@
         });
         const data = await res.json();
 
-        if (data.status !== "ok" || !data.routes.length) {
-          statusEl.textContent = data.message || "No routes found.";
-          countBadge.classList.add("hidden");
-          timelineCard.classList.add("hidden");
+        if (!res.ok) {
+          throw new Error(data.detail || "Server error");
+        }
+
+        if (data.status !== "ok" || !data.routes || !data.routes.length) {
+          showStatus(data.message || "No matching routes found.", true);
           return;
         }
 
         statusEl.classList.add("hidden");
         countBadge.textContent = data.routes.length;
-        countBadge.classList.remove("hidden");
+        analysisWrapper.classList.remove("hidden");
 
         const analysisList = document.getElementById("analysisList");
         analysisList.innerHTML = "";
@@ -430,15 +442,17 @@
 
         // Draw routes: rejected dashed first, winning KakaoMap-style cased line on top
         [...data.routes].reverse().forEach((r) => {
-          if (r.accepted) {
-            L.polyline(r.path_coords, { color: "#1d4ed8", weight: 9, opacity: 0.9, lineCap: "round" }).addTo(routeLayer);
-            const core = L.polyline(r.path_coords, { color: "#3b82f6", weight: 5, opacity: 1, lineCap: "round" }).addTo(routeLayer);
-            bounds.extend(core.getBounds());
-          } else {
-            const alt = L.polyline(r.path_coords, {
-              color: "#94a3b8", weight: 3.5, opacity: 0.7, dashArray: "6, 8", lineCap: "round"
-            }).addTo(routeLayer);
-            bounds.extend(alt.getBounds());
+          if (r.path_coords && r.path_coords.length > 1) {
+            if (r.accepted) {
+              L.polyline(r.path_coords, { color: "#1d4ed8", weight: 9, opacity: 0.9, lineCap: "round" }).addTo(routeLayer);
+              const core = L.polyline(r.path_coords, { color: "#3b82f6", weight: 5, opacity: 1, lineCap: "round" }).addTo(routeLayer);
+              bounds.extend(core.getBounds());
+            } else {
+              const alt = L.polyline(r.path_coords, {
+                color: "#94a3b8", weight: 3.5, opacity: 0.7, dashArray: "6, 8", lineCap: "round"
+              }).addTo(routeLayer);
+              bounds.extend(alt.getBounds());
+            }
           }
 
           const pinIcon = L.divIcon({
@@ -455,11 +469,12 @@
             .bindPopup(`<b>${r.label}</b><br>Score: ${Math.round(r.score * 100)}%<br>Distance: ${r.distance_m}m`);
         });
 
-        // Populate Japanese-Style Vertical Timeline for the Winning Route
-        const best = data.routes[0];
+        // Populate Japanese-Style Vertical Timeline
+        const best = data.routes.find((r) => r.accepted) || data.routes[0];
         const walkMins = Math.max(1, Math.round(best.distance_m / 80));
         document.getElementById("etaBadge").textContent = `${best.distance_m}m · ~${walkMins} min`;
-        document.getElementById("timelineSteps").innerHTML = `
+
+        let timelineHtml = `
           <div class="flex gap-2.5">
             <div class="flex flex-col items-center">
               <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 mt-1"></span>
@@ -470,16 +485,30 @@
               <div class="text-[11px] text-slate-400">Heading ${payload.heading}° (${dirs[Math.round(payload.heading / 45) % 8]})</div>
             </div>
           </div>
-          <div class="flex gap-2.5">
-            <div class="flex flex-col items-center">
-              <span class="w-2.5 h-2.5 rounded-full bg-blue-500 mt-1"></span>
-              <span class="w-0.5 flex-1 bg-slate-200 my-0.5"></span>
-            </div>
-            <div class="pb-2.5">
-              <div class="font-bold text-slate-800">${best.label}</div>
-              <div class="text-[11px] text-slate-500">Matched after ${best.distance_m}m</div>
-            </div>
-          </div>
+        `;
+
+        if (data.parsed_steps && data.parsed_steps.length > 0) {
+          data.parsed_steps.forEach((s) => {
+            const parts = [s.action.replace("_", " ")];
+            if (s.turn_count) parts.push(`#${s.turn_count}`);
+            if (s.distance_m) parts.push(`${s.distance_m}m`);
+            if (s.relation) parts.push(s.relation);
+            if (s.search_query) parts.push(`"${s.search_query}"`);
+            timelineHtml += `
+              <div class="flex gap-2.5">
+                <div class="flex flex-col items-center">
+                  <span class="w-2.5 h-2.5 rounded-full bg-blue-500 mt-1"></span>
+                  <span class="w-0.5 flex-1 bg-slate-200 my-0.5"></span>
+                </div>
+                <div class="pb-2.5">
+                  <div class="font-bold text-slate-800 capitalize">${parts.join(" ")}</div>
+                </div>
+              </div>
+            `;
+          });
+        }
+
+        timelineHtml += `
           <div class="flex gap-2.5">
             <div class="flex flex-col items-center">
               <span class="w-2.5 h-2.5 rounded-full bg-red-500 mt-1"></span>
@@ -490,9 +519,11 @@
             </div>
           </div>
         `;
+
+        document.getElementById("timelineSteps").innerHTML = timelineHtml;
         timelineCard.classList.remove("hidden");
 
-        // Populate AI Analysis Cards (Remains closed until user clicks it)
+        // Populate AI Analysis Cards (Remains closed until clicked)
         data.routes.forEach((r) => {
           const card = document.createElement("div");
           card.className = `p-2.5 rounded-lg border cursor-pointer transition ${
@@ -519,8 +550,11 @@
 
         map.fitBounds(bounds, { padding: [60, 60] });
       } catch (err) {
-        statusEl.textContent = "Error connecting to FastAPI server.";
+        showStatus(`Error: ${err.message}`, true);
         console.error(err);
+      } finally {
+        findBtn.disabled = false;
+        findBtn.textContent = "Find Route";
       }
     });
   </script>
